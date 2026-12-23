@@ -1,0 +1,18 @@
+[package]
+name = "frigate-ncnn-py"
+description = "Python bridge (PyO3) exposing the frigate-ncnn Rust detector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "frigate_ncnn_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+frigate-ncnn = { path = "../../crates/frigate-ncnn", version = "0.1.0" }
+log.workspace = true
+ncnn-rs.workspace = true
+numpy = "0.30"
+pyo3 = { version = "0.30", features = ["abi3-py312"] }
+pyo3-log = "0.13"

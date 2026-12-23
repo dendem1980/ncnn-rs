@@ -1,0 +1,8 @@
+/target
+/build
+/logs
+**/*.rs.bk
+__pycache__/
+*.so
+*.pyd
+*.core

@@ -1,0 +1,4 @@
+[env]
+# Prefix produced by scripts/build_ncnn.sh. An externally exported NCNN_ROOT
+# takes precedence (force = false keeps the existing value).
+NCNN_ROOT = { value = "/root/ncnn-rust/build/prefix", force = false }

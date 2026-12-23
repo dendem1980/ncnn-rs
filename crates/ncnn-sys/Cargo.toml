@@ -1,0 +1,10 @@
+[package]
+name = "ncnn-sys"
+description = "Raw FFI bindings to the ncnn C API plus a Vulkan GPU enumeration shim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+links = "ncnn"
+
+[lib]
+name = "ncnn_sys"

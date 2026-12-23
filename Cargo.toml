@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ncnn-sys",
+    "crates/ncnn-rs",
+    "crates/frigate-ncnn",
+    "py/frigate-ncnn-py",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+log = "0.4"
+ncnn-rs = { path = "crates/ncnn-rs", version = "0.1.0" }
+ncnn-sys = { path = "crates/ncnn-sys", version = "0.1.0" }

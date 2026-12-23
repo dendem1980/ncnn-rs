@@ -1,0 +1,9 @@
+[package]
+name = "ncnn-rs"
+description = "Safe Rust wrapper around the ncnn C API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ncnn-sys.workspace = true
