@@ -7,8 +7,8 @@
 
 use std::path::PathBuf;
 
-use frigate_ncnn::{Detector, DetectorConfig, InputDType, InputData, InputView};
 use frigate_ncnn::postprocess::{DETECTION_WIDTH, MAX_DETECTIONS};
+use frigate_ncnn::{Detector, DetectorConfig, InputDType, InputData, InputView};
 use numpy::{
     dtype, PyArray1, PyArray2, PyArrayDescrMethods, PyArrayMethods, PyReadonlyArray3,
     PyUntypedArray, PyUntypedArrayMethods,
@@ -97,7 +97,7 @@ impl PyDetector {
         if arr_dtype.is_equiv_to(&dtype::<u8>(py)) {
             let arr = tensor_input
                 .extract::<PyReadonlyArray3<u8>>()
-                .map_err(|_| PyValueError::new_err("ncnn: input array must be C-contiguous"))?;
+                .map_err(|_| PyValueError::new_err("ncnn: input array must be a 3d uint8 array"))?;
             let shape = arr.shape();
             let data = arr
                 .as_slice()
@@ -113,7 +113,7 @@ impl PyDetector {
         if arr_dtype.is_equiv_to(&dtype::<f32>(py)) {
             let arr = tensor_input
                 .extract::<PyReadonlyArray3<f32>>()
-                .map_err(|_| PyValueError::new_err("ncnn: input array must be C-contiguous"))?;
+                .map_err(|_| PyValueError::new_err("ncnn: input array must be a 3d float32 array"))?;
             let shape = arr.shape();
             let data = arr
                 .as_slice()

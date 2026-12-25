@@ -80,8 +80,9 @@ impl Mat {
 
     /// Snapshot of the Mat data layout for bulk element access.
     ///
-    /// The snapshot borrows the Mat, so the pointer cannot outlive it, and
-    /// bulk readers avoid the per-call FFI overhead of [`Mat::get_f32`].
+    /// The data pointer stays valid only while the Mat (and its data
+    /// buffer) is alive, so the Mat must outlive the layout. Bulk readers
+    /// avoid the per-call FFI overhead of [`Mat::get_f32`].
     /// Returns None for a null handle or a non-float Mat.
     pub fn f32_layout(&self) -> Option<F32Layout> {
         if self.mat.is_null() || self.elemsize() != 4 {
@@ -130,7 +131,8 @@ pub struct F32Layout {
     pub cstep: usize,
     /// Mat width in elements (row stride).
     pub w: usize,
-    /// Total element count (w * h * c), for bounds checks.
+    /// Upper bound on the allocated element count
+    /// (max(c * cstep, w * h * c)), for bounds checks.
     len: usize,
 }
 

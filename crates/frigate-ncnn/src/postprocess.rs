@@ -239,22 +239,23 @@ pub fn post_process_mat_yolo(mat: &Mat, width: u32, height: u32) -> Result<Detec
         (stride(axes[0].0), stride(axes[1].0))
     };
 
-    let push_candidate = |candidates: &mut Vec<Candidate>, row: &[f32], score: f32, class_col: usize| {
-        // Boxes are xywh in model space; convert to xyxy in f32 exactly like
-        // the numpy path (np.ones_like boxes, then elementwise x - w/2 etc.).
-        let x = row[0];
-        let y = row[1];
-        let half_w = row[2] / 2.0f32;
-        let half_h = row[3] / 2.0f32;
-        candidates.push(Candidate {
-            score,
-            class_id: class_col - 4,
-            x1: x - half_w,
-            y1: y - half_h,
-            x2: x + half_w,
-            y2: y + half_h,
-        });
-    };
+    let push_candidate =
+        |candidates: &mut Vec<Candidate>, row: &[f32], score: f32, class_col: usize| {
+            // Boxes are xywh in model space; convert to xyxy in f32 exactly like
+            // the numpy path (np.ones_like boxes, then elementwise x - w/2 etc.).
+            let x = row[0];
+            let y = row[1];
+            let half_w = row[2] / 2.0f32;
+            let half_h = row[3] / 2.0f32;
+            candidates.push(Candidate {
+                score,
+                class_id: class_col - 4,
+                x1: x - half_w,
+                y1: y - half_h,
+                x2: x + half_w,
+                y2: y + half_h,
+            });
+        };
 
     let mut candidates: Vec<Candidate> = Vec::new();
     if scol == 1 {
@@ -392,7 +393,15 @@ fn iou(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
 mod tests {
     use super::*;
 
-    fn pred_row(x: f32, y: f32, w: f32, h: f32, class_col: usize, score: f32, cols: usize) -> Vec<f32> {
+    fn pred_row(
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        class_col: usize,
+        score: f32,
+        cols: usize,
+    ) -> Vec<f32> {
         let mut row = vec![0f32; cols];
         row[0] = x;
         row[1] = y;
@@ -528,7 +537,7 @@ mod tests {
     fn fused_matches_matrix_path_3d_transposed() {
         // 3d Mat (c=6, h=1, w=10): squeeze -> (6, 10), transpose -> (10, 6).
         let mut state = 0x9abcdef0u64;
-        let data: Vec<f32> = (0..6 * 1 * 10).map(|_| lcg_f32(&mut state)).collect();
+        let data: Vec<f32> = (0..6 * 10).map(|_| lcg_f32(&mut state)).collect();
         let mat = Mat::external_f32(10, 1, 6, &data);
         let fused = post_process_mat_yolo(&mat, 640, 640).unwrap();
         let pred = Predictions::from_mat(&mat).unwrap();
@@ -541,7 +550,7 @@ mod tests {
         // 3d Mat (c=10, h=1, w=6): squeeze -> (10, 6), no transpose
         // (rows 10 >= cols 6): the contiguous-row scan path.
         let mut state = 0xfedcba9876543210u64;
-        let data: Vec<f32> = (0..10 * 1 * 6).map(|_| lcg_f32(&mut state)).collect();
+        let data: Vec<f32> = (0..10 * 6).map(|_| lcg_f32(&mut state)).collect();
         let mat = Mat::external_f32(6, 1, 10, &data);
         let fused = post_process_mat_yolo(&mat, 640, 640).unwrap();
         let pred = Predictions::from_mat(&mat).unwrap();
