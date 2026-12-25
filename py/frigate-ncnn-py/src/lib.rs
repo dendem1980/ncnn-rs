@@ -8,7 +8,11 @@
 use std::path::PathBuf;
 
 use frigate_ncnn::{Detector, DetectorConfig, InputDType, InputData, InputView};
-use numpy::{PyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
+use frigate_ncnn::postprocess::{DETECTION_WIDTH, MAX_DETECTIONS};
+use numpy::{
+    dtype, PyArray1, PyArray2, PyArrayDescrMethods, PyArrayMethods, PyReadonlyArray3,
+    PyUntypedArray, PyUntypedArrayMethods,
+};
 use pyo3::{
     create_exception,
     exceptions::{PyTypeError, PyValueError},
@@ -20,6 +24,8 @@ create_exception!(
     NcnnDeviceLost,
     pyo3::exceptions::PyRuntimeError
 );
+
+const INPUT_TYPE_ERR: &str = "ncnn: input must be a 3d uint8 or float32 numpy array";
 
 /// Maps a Rust detector error onto the python exception surface: a lost
 /// device must kill the process (frigate restarts it with a fresh device),
@@ -78,11 +84,20 @@ impl PyDetector {
         py: Python<'py>,
         tensor_input: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-        // Dtype dispatch mirrors the python plugin's probe logic: uint8 for
-        // input_dtype "int", float32 otherwise. The borrowed arrays stay
-        // alive here until detect_raw returns, like ncnn.Mat borrowing numpy
-        // storage through extract().
-        if let Ok(arr) = tensor_input.extract::<PyReadonlyArray3<u8>>() {
+        // Dtype dispatch through the array's dtype object: probing with a
+        // typed extract would build and discard a PyErr on every call for
+        // the non-matching dtype (frigate always feeds float32 here). The
+        // typed extracts below still enforce 3d + C-contiguity.
+        let untyped = tensor_input
+            .cast::<PyUntypedArray>()
+            .map_err(|_| PyTypeError::new_err(INPUT_TYPE_ERR))?;
+        let arr_dtype = untyped.dtype();
+        // Each branch keeps the borrowed array alive until detect returns,
+        // like ncnn.Mat borrowing numpy storage through extract().
+        if arr_dtype.is_equiv_to(&dtype::<u8>(py)) {
+            let arr = tensor_input
+                .extract::<PyReadonlyArray3<u8>>()
+                .map_err(|_| PyValueError::new_err("ncnn: input array must be C-contiguous"))?;
             let shape = arr.shape();
             let data = arr
                 .as_slice()
@@ -95,7 +110,10 @@ impl PyDetector {
             };
             return self.finish_detect(py, &input);
         }
-        if let Ok(arr) = tensor_input.extract::<PyReadonlyArray3<f32>>() {
+        if arr_dtype.is_equiv_to(&dtype::<f32>(py)) {
+            let arr = tensor_input
+                .extract::<PyReadonlyArray3<f32>>()
+                .map_err(|_| PyValueError::new_err("ncnn: input array must be C-contiguous"))?;
             let shape = arr.shape();
             let data = arr
                 .as_slice()
@@ -108,9 +126,7 @@ impl PyDetector {
             };
             return self.finish_detect(py, &input);
         }
-        Err(PyTypeError::new_err(
-            "ncnn: input must be a 3d uint8 or float32 numpy array",
-        ))
+        Err(PyTypeError::new_err(INPUT_TYPE_ERR))
     }
 
     #[getter]
@@ -144,8 +160,11 @@ impl PyDetector {
         input: &InputView<'_>,
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         let detections = self.inner.detect_raw(input).map_err(to_pyerr)?;
-        let rows: Vec<Vec<f32>> = detections.iter().map(|row| row.to_vec()).collect();
-        PyArray2::from_vec2(py, &rows)
+        // One flat allocation reshaped to (20, 6), instead of 20 per-row
+        // Vecs copied into the numpy buffer.
+        let flat: Vec<f32> = detections.iter().flatten().copied().collect();
+        let arr = PyArray1::from_vec(py, flat);
+        arr.reshape((MAX_DETECTIONS, DETECTION_WIDTH))
             .map_err(|e| PyValueError::new_err(format!("ncnn: cannot build output array: {e}")))
     }
 }

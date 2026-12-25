@@ -78,6 +78,27 @@ impl Mat {
         unsafe { sys::ncnn_mat_get_cstep(self.mat) }
     }
 
+    /// Snapshot of the Mat data layout for bulk element access.
+    ///
+    /// The snapshot borrows the Mat, so the pointer cannot outlive it, and
+    /// bulk readers avoid the per-call FFI overhead of [`Mat::get_f32`].
+    /// Returns None for a null handle or a non-float Mat.
+    pub fn f32_layout(&self) -> Option<F32Layout> {
+        if self.mat.is_null() || self.elemsize() != 4 {
+            return None;
+        }
+        Some(F32Layout {
+            data: unsafe { sys::ncnn_mat_get_data(self.mat) as *const f32 },
+            cstep: self.cstep(),
+            w: self.w(),
+            // Upper bound on the allocated element count: either all
+            // channels at the (possibly padded) channel step, or the dense
+            // w * h * c extent. slice_at only rejects truly out-of-range
+            // reads; logical addressing never exceeds this.
+            len: (self.c() * self.cstep()).max(self.w() * self.h() * self.c()),
+        })
+    }
+
     /// Element at channel `c`, row `h`, column `w` of a 2d/3d float Mat.
     ///
     /// For 2d Mats only `c == 0` is valid (the channel step is meaningless
@@ -96,6 +117,49 @@ impl Mat {
             let base = sys::ncnn_mat_get_data(self.mat) as *const f32;
             *base.add(c * self.cstep() + h * self.w() + w)
         }
+    }
+}
+
+/// Element addressing for a 2d/3d float Mat, as returned by
+/// [`Mat::f32_layout`]. Same layout as [`Mat::get_f32`]:
+/// offset = c * cstep + h * w + w, but the pointer and strides are
+/// captured once, so bulk loops skip the per-element FFI calls.
+pub struct F32Layout {
+    data: *const f32,
+    /// Channel step in elements.
+    pub cstep: usize,
+    /// Mat width in elements (row stride).
+    pub w: usize,
+    /// Total element count (w * h * c), for bounds checks.
+    len: usize,
+}
+
+impl F32Layout {
+    /// Element at channel `c`, row `h`, column `w`.
+    #[inline]
+    pub fn get(&self, c: usize, h: usize, w: usize) -> f32 {
+        unsafe { *self.data.add(c * self.cstep + h * self.w + w) }
+    }
+
+    /// Element at a flat element offset from the data pointer.
+    #[inline]
+    pub fn get_at(&self, offset: usize) -> f32 {
+        unsafe { *self.data.add(offset) }
+    }
+
+    /// Borrow `len` contiguous elements starting at element offset
+    /// `offset`. Used by bulk scanners that keep reads cache-friendly.
+    ///
+    /// # Panics
+    /// when `offset + len` runs past the Mat's element count.
+    #[inline]
+    pub fn slice_at(&self, offset: usize, len: usize) -> &[f32] {
+        assert!(
+            offset.saturating_add(len) <= self.len,
+            "F32Layout::slice_at out of bounds: offset={offset} len={len} total={}",
+            self.len
+        );
+        unsafe { std::slice::from_raw_parts(self.data.add(offset), len) }
     }
 }
 

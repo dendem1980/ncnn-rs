@@ -87,6 +87,15 @@ yolov9t-640 (float32 in/out, fp16 off):
 * **CPU multi-thread heap corruption in the wheel.** `num_threads > 1` on
   the CPU path segfaults the wheel even with float32 input; the native build
   is stable (200/200 iterations).
+* **Extractor output caching blocks reuse.** `Extractor::extract` runs the
+  forward pass only when the requested output blob is empty
+  (`blob_mats[output].dims == 0`, net.cpp); otherwise it returns the stored
+  blob. A reused extractor therefore returns a stale output for every frame
+  after the first (verified: frozen checksum, zero detections on real
+  frames). The C API exposes no reset (`Extractor::clear` is C++ only), so
+  the detector creates a fresh extractor per frame, matching the python
+  plugin and the wheel. This is ncnn's intended single-shot contract, not a
+  FreeBSD bug.
 
 Feeding uint8 (elemsize 1) input into a float model corrupts the pool
 allocator (SIGBUS in the conv kernels) on every build, wheel included. That

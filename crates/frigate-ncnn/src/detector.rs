@@ -21,7 +21,7 @@ use ncnn_rs::{gpu, Error, Mat, Net, Result};
 
 use crate::{
     param::parse_blob_names,
-    postprocess::{post_process_nms_yolo, Predictions, Detections},
+    postprocess::{post_process_mat_yolo, Detections},
 };
 
 /// Input tensor element type, matching frigate's `InputDTypeEnum`:
@@ -207,6 +207,12 @@ impl Detector {
     }
 
     fn extract(&self, input: &InputView<'_>) -> Result<Mat> {
+        // A fresh extractor per frame, matching the python plugin and the
+        // ncnn wheel. ncnn's Extractor caches its output blob and only runs
+        // the forward pass when that blob is empty (net.cpp: Extractor::
+        // extract checks blob_mats[output].dims == 0), so a reused extractor
+        // would return a stale output for every frame after the first; the
+        // C API exposes no way to clear it (Extractor::clear is C++ only).
         let extractor = self.net.create_extractor()?;
         // ncnn.Mat borrows the caller buffer, so the Mat (and the buffer it
         // borrows) must stay referenced through extract(); both are alive
@@ -228,12 +234,12 @@ impl Detector {
     }
 
     /// Raw inference plus `post_process_yolo` (yolo-generic, single output),
-    /// the python plugin's `detect_raw`. Returns the (20, 6) float32
-    /// detections array.
+    /// the python plugin's `detect_raw`. The fused Mat scan skips the
+    /// intermediate predictions matrix; results are bit-identical to the
+    /// matrix path. Returns the (20, 6) float32 detections array.
     pub fn detect_raw(&self, input: &InputView<'_>) -> Result<Detections> {
         let output = self.extract(input)?;
-        let predictions = Predictions::from_mat(&output)?;
-        Ok(post_process_nms_yolo(&predictions, self.width, self.height))
+        post_process_mat_yolo(&output, self.width, self.height)
     }
 
     pub fn width(&self) -> u32 {

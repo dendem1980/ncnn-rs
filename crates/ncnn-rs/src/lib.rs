@@ -17,7 +17,7 @@ pub mod option;
 
 pub use error::{Error, Result};
 pub use extractor::Extractor;
-pub use mat::Mat;
+pub use mat::{F32Layout, Mat};
 pub use net::Net;
 pub use option::NetOpt;
 
