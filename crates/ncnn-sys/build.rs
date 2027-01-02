@@ -17,7 +17,9 @@ fn main() {
     };
 
     let lib_dir = prefix.join("lib");
-    if !lib_dir.join("libncnn.a").exists() && !lib_dir.join("libncnn.so").exists() {
+    let has_static = lib_dir.join("libncnn.a").exists();
+    let has_shared = lib_dir.join("libncnn.so").exists();
+    if !has_static && !has_shared {
         panic!(
             "NCNN_ROOT={} has no libncnn; run scripts/build_ncnn.sh or set NCNN_SRC",
             prefix.display()
@@ -62,23 +64,31 @@ fn main() {
     // it for the python library, but non-python targets (tests, bins) linking
     // ncnn-sys need it explicitly or `-lvulkan` fails to resolve.
     println!("cargo:rustc-link-search=native=/usr/local/lib");
-    // Static link order matters: libncnn.a first, then the glslang stack it
-    // pulls in for runtime SPIR-V compilation of the Vulkan shaders.
-    for lib in [
-        "ncnn",
-        "glslang-default-resource-limits",
-        "glslang",
-        "SPIRV",
-        "MachineIndependent",
-        "GenericCodeGen",
-        "OSDependent",
-    ] {
-        println!("cargo:rustc-link-lib=static={lib}");
+    if has_static {
+        // Static link order matters: libncnn.a first, then the glslang stack
+        // it pulls in for runtime SPIR-V compilation of the Vulkan shaders.
+        for lib in [
+            "ncnn",
+            "glslang-default-resource-limits",
+            "glslang",
+            "SPIRV",
+            "MachineIndependent",
+            "GenericCodeGen",
+            "OSDependent",
+        ] {
+            println!("cargo:rustc-link-lib=static={lib}");
+        }
+    } else {
+        // System shared ncnn (e.g. FreeBSD's misc/ncnn at /usr/local): the
+        // glslang/SPIRV stack and the Vulkan loader are libncnn.so's own
+        // dependencies, so link it dynamically instead of the static stack.
+        println!("cargo:rustc-link-lib=dylib=ncnn");
     }
     println!("cargo:rustc-link-lib=vulkan");
-    // ncnn is built with OpenMP (NCNN_OPENMP=ON); libncnn.a references omp_*
-    // and kmp_* symbols provided by LLVM's libomp. Must follow the static
-    // ncnn archive so the linker can resolve them.
+    // ncnn is built with OpenMP (NCNN_OPENMP=ON); the static archive
+    // references omp_* and kmp_* symbols provided by LLVM's libomp, which
+    // must follow it so the linker can resolve them. The shared library
+    // carries the same dependency itself; listing it here too is harmless.
     println!("cargo:rustc-link-lib=dylib=omp");
     println!("cargo:rustc-link-lib=c++");
     println!("cargo:rustc-link-lib=m");
